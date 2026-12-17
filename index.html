@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src data:; img-src data: blob:">
 <title>把星光送给你</title>
 <style>
 :root{--bg:#100b0b;--halo:#362018;--ink:#fff2d7;--muted:#c8b193;--accent:#efbb70;--line:color-mix(in srgb,var(--accent) 26%,transparent);font-family:system-ui,"Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg)}
@@ -36,7 +36,14 @@ textarea{resize:vertical}small,.status{color:var(--muted);line-height:1.55}.stat
 html[data-locked] .letter,html[data-locked] .controls,html[data-locked] .album{visibility:hidden}
 @media(max-width:690px){header{padding:12px 0}.mark{font-size:19px}.scene{min-height:max(620px,100svh)}.letter{top:82px;left:19px;right:19px;width:auto;transform:none;text-align:center}.script{font-size:20px;margin-bottom:5px}h1{font-size:clamp(28px,8vw,43px);overflow-wrap:anywhere}.divider{margin:10px auto;width:35px}.wish{font-size:13px;margin:auto;max-width:315px;max-height:4.9em;line-height:1.55}.controls{bottom:max(16px,env(safe-area-inset-bottom))}}
 @media(prefers-reduced-motion:reduce){.polaroid{animation:none}}
-</style>
+
+#music{max-width:min(46vw,245px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#skip{width:44px;padding:0}
+#songInfo,#songNotice{overflow-wrap:anywhere;display:block}
+#songInfo{margin:8px 0}
+#songNotice{color:var(--accent)}
+#soundError{max-width:310px;display:block}
+</style><link rel="icon" href="data:,">
 </head>
 <body>
 <main class="scene">
@@ -45,7 +52,7 @@ html[data-locked] .letter,html[data-locked] .controls,html[data-locked] .album{v
 <section class="letter"><p class="script">Merry Christmas, my love</p><h1 id="title"></h1><div class="divider"></div><p class="wish" id="wish"></p></section>
 <div class="album" id="album"></div>
 <nav class="controls" aria-label="场景操作">
-<div class="buttons"><button class="pill" id="mode" aria-pressed="false">✧ 展开星云</button><button class="pill" id="music" aria-pressed="false">♫ 播放八音盒</button></div>
+<div class="buttons"><button class="pill" id="mode" aria-pressed="false">✧ 展开星云</button><button class="pill" id="music" aria-pressed="false">♫ 播放</button><button class="pill" id="skip" aria-label="下一首内置曲目" title="下一首内置曲目">⇥</button></div><small id="soundError" role="status"></small>
 <div class="palettes" id="palettes" aria-label="配色"></div>
 <p class="tip">拖动旋转 · 捏合或滚轮缩放 · 双击切换星云</p>
 </nav>
@@ -54,6 +61,11 @@ html[data-locked] .letter,html[data-locked] .controls,html[data-locked] .album{v
 <div class="dialog-head"><h2>定制礼物</h2><button class="pill" data-close="editor" aria-label="关闭定制">✕</button></div>
 <label class="field">收礼标题<input id="editTitle" maxlength="24"></label>
 <label class="field">祝福语<textarea id="editWish" maxlength="240" rows="3"></textarea></label>
+<label class="field">背景音乐<select id="songs"></select></label>
+<button class="pill" id="pickSong">选择本地音乐</button> <small>最多 15 MB</small><input hidden id="soundFile" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac">
+<small id="songInfo"></small><button class="pill" id="listen">试听</button>
+<button class="pill" id="clearSong" hidden>清除并恢复八音盒</button>
+<small id="songNotice" role="status"></small>
 <label class="field">默认配色<select id="editTheme"></select></label>
 <label class="field">添加相册照片<input id="upload" type="file" accept="image/*" multiple><small>可多选。照片会在设备上压缩，导出时一起打包。</small></label>
 <div id="photoEdits"></div>
@@ -109,7 +121,7 @@ function decoration(){
 const defaultPhoto={src:decoration(),caption:'把这个冬天最亮的一颗星，留给你。'};
 function photos(){return gift.photos.length?gift.photos:[defaultPhoto]}
 function applyGift(data){
- gift=data;$('title').textContent=data.title;$('wish').textContent=data.wish;
+ gift=data;track=data.track||{id:0};syncSong();$('title').textContent=data.title;$('wish').textContent=data.wish;
  document.title=data.title;selectTheme(data.theme);renderAlbum();
 }
 function renderAlbum(){
@@ -283,10 +295,16 @@ try{renderer=webgl()}catch{}
 if(renderer){canvas.dataset.renderer='webgl';bindGestures();resize()}else switchToCanvas();
 addEventListener('resize',resize);requestAnimationFrame(frame);
 let audio=null, master=null, loop=null, noteIndex=0, nextTime=0;
-const melody=[76,76,76,0,76,76,76,0,76,79,72,74,76,0,0,0,77,77,77,77,77,76,76,76,76,74,74,76,74,0,79,0];
+const scores=[
+ ['铃儿响叮当',.29,[76,76,76,0,76,76,76,0,76,79,72,74,76,0,0,0,77,77,77,77,77,76,76,76,76,74,74,76,74,0,79,0,76,76,76,0,76,76,76,0,76,79,72,74,76,0,0,0,77,77,77,77,77,76,76,76,79,79,77,74,72,0,0,0]],
+ ['平安夜',.36,[79,0,0,81,79,0,76,0,0,0,0,0,79,0,0,81,79,0,76,0,0,0,0,0,86,0,0,0,86,0,83,0,0,0,0,0,84,0,0,0,84,0,79,0,0,0,0,0,81,0,0,0,81,0,84,0,0,83,81,0,79,0,0,81,79,0,76,0,0,0,0,0,86,0,0,0,86,0,89,0,0,86,83,0,84,0,0,0,0,0,88,0,0,0,0,0,84,0,79,0,76,0,79,0,0,77,74,0,72,0,0,0,0,0]],
+ ['祝你圣诞快乐',.234,[67,0,72,0,72,74,72,71,69,0,69,0,69,0,74,0,74,76,74,72,71,0,67,0,67,0,76,0,76,77,76,74,72,0,69,0,67,67,69,0,74,0,71,0,72,0,0,0]],
+ ['冬夜圆舞曲',.31,[60,67,76,79,76,67,55,62,74,79,74,62,57,64,72,76,72,64,52,59,67,71,67,59,53,60,69,72,76,72,48,55,67,72,76,79,53,60,69,77,76,72,55,62,71,74,71,62]]
+];
+let track={id:0}, player=null, playing=false, generation=0;
 function audioNotes(){
  while(nextTime<audio.currentTime+.13){
-  const note=melody[noteIndex++%melody.length];const t=nextTime;nextTime+=.315;
+  const [,step,melody]=scores[track.id];const note=melody[noteIndex++%melody.length];const t=nextTime;nextTime+=step;
   if(!note)continue;
   const hz=440*2**((note-69)/12);
   for(const [ratio,volume,decay] of [[1,.16,1],[2.002,.042,.48],[3.01,.016,.25]]){
@@ -296,19 +314,88 @@ function audioNotes(){
   }
  }
 }
-$('music').onclick=async()=>{
- const button=$('music');button.disabled=true;
+
+function syncSong(){
+ const name=track.name||scores[track.id][0];
+ $('music').title=name;
+ $('music').textContent=(playing?'Ⅱ 暂停 · ':'♫ 播放 · ')+name;
+ $('music').setAttribute('aria-pressed',String(playing));
+ if(!editable)return;
+ $('listen').textContent=playing?'暂停':'试听';
+ $('clearSong').hidden=!track.src;
+ $('songInfo').textContent=track.src?name+' · '+(track.size/1048576).toFixed(2)+' MB':'八音盒 · '+name;
+ $('songs').value=track.src?'local':track.id;
+ $('songs').lastElementChild.hidden=!track.src;
+}
+function stopSong(){
+ generation++;playing=false;
+ clearInterval(loop);loop=null;
+ if(master){master.disconnect();master=null}
+ player?.pause();syncSong();
+}
+function soundFailure(){
+ stopSong();
+ const msg='无法播放这首音乐，请检查浏览器支持或换用 MP3 / M4A。';
+ $('soundError').textContent=msg;
+ if(editable)$('songNotice').textContent=msg;
+}
+async function toggleSong(){
+ if(playing)return stopSong();
+ const token=++generation;
+ playing=true;$('soundError').textContent='';syncSong();
  try{
-  if(loop!==null){clearInterval(loop);loop=null;await audio.suspend();button.textContent='♫ 播放八音盒';button.setAttribute('aria-pressed','false');return}
-  if(!audio){const Audio=window.AudioContext||window.webkitAudioContext;audio=new Audio();master=audio.createGain();master.gain.value=.54;master.connect(audio.destination)}
-  await audio.resume();noteIndex=0;nextTime=audio.currentTime+.035;audioNotes();loop=setInterval(audioNotes,55);
-  button.textContent='♫ 暂停八音盒';button.setAttribute('aria-pressed','true');
- }catch{button.textContent='八音盒暂不可用'}finally{button.disabled=false}
-};
+  if(track.src){
+   if(!player){
+    player=new Audio();player.loop=true;
+    player.onerror=()=>{if(playing)soundFailure()};
+    player.src=track.src;
+   }
+   await player.play();
+  }else{
+   audio??=new (window.AudioContext||window.webkitAudioContext)();
+   await audio.resume();if(token!==generation)return;
+   master=audio.createGain();master.gain.value=.54;master.connect(audio.destination);
+   noteIndex=0;nextTime=audio.currentTime+.035;audioNotes();loop=setInterval(audioNotes,55);
+  }
+ }catch{if(token===generation)soundFailure()}
+}
+$('music').onclick=toggleSong;
+if(editable){
+ const list=$('songs');
+ scores.forEach(([name],i)=>list.add(new Option(name,i)));
+ list.add(new Option('本地音乐','local'));list.lastElementChild.disabled=true;
+ function choose(next,play=true){
+  stopSong();if(player){player.onerror=null;player=null}
+  track=next;syncSong();$('soundError').textContent='';
+  $('songNotice').textContent=track.size>8*1048576?'文件较大，导出的专属 HTML 体积会变大，建议选用 5 MB 以内的 MP3/M4A':'';
+  if(play)toggleSong();
+ }
+ list.onchange=()=>choose({id:Number(list.value)});
+ $('listen').onclick=toggleSong;
+ $('skip').onclick=()=>choose({id:(track.id+1)%scores.length});
+ $('clearSong').onclick=()=>choose({id:track.id},playing);
+ $('pickSong').onclick=()=>$('soundFile').click();
+ let selection=0;
+ $('soundFile').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';if(!file)return;
+  if(file.size>15*1048576){$('songNotice').textContent='音乐超过 15 MB，请选择更小的文件。';return}
+  const token=generation, request=++selection;
+  try{
+   const bytes=new Uint8Array(await file.arrayBuffer());
+   if(token!==generation)return;
+   const mime=/^audio\/[\w.+-]+$/.test(file.type)?file.type:'audio/mpeg';
+   const src='data:'+mime+';base64,'+encode64(bytes);
+   await new Promise((resolve,reject)=>{
+    const probe=new Audio();probe.oncanplay=resolve;probe.onerror=reject;probe.src=src;probe.load();
+   });
+   if(token===generation && request===selection)choose({id:track.id,name:file.name,size:file.size,src});
+  }catch{if(request===selection)$('songNotice').textContent='无法播放该音频，请选择有效的 MP3 / M4A 文件。'}
+ };
+}
 function encode64(bytes){
  let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(binary);
 }
-function decode64(string){return Uint8Array.from(atob(string),char=>char.charCodeAt(0))}
+function decode64(string){const raw=atob(string),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);return bytes}
 const utf8=new TextEncoder();
 async function keyFor(code,salt){
  const key=await crypto.subtle.importKey('raw',utf8.encode(code),'PBKDF2',false,['deriveKey']);
@@ -361,15 +448,16 @@ function escapeJSON(data){return JSON.stringify(data).replace(/</g,'\\u003c')}
 $('export').onclick=async()=>{
  const status=$('editStatus'),button=$('export');button.disabled=true;status.textContent='正在打包礼物…';
  try{
-  const data={title:$('editTitle').value.trim()||defaults.title,wish:$('editWish').value.trim()||defaults.wish,theme:Number($('editTheme').value),photos:draft.map(p=>({...p}))};
+  const data={title:$('editTitle').value.trim()||defaults.title,wish:$('editWish').value.trim()||defaults.wish,theme:Number($('editTheme').value),track,photos:draft.map(p=>({...p}))};
   const code=$('editCode').value.trim();
   if(code&&!window.crypto?.subtle){status.textContent='这个浏览器无法离线加密。请换用支持 Web Crypto 的浏览器，或清空暗号后导出。';return}
   const content=code?await encrypt(data,code):{gift:data};
   const page=document.documentElement.cloneNode(true);
   page.removeAttribute('style');page.removeAttribute('data-locked');
   const find=id=>page.querySelector('#'+id);
+  find('music').removeAttribute('title');find('music').textContent='♫ 播放';find('music').setAttribute('aria-pressed','false');find('soundError').textContent='';
   find('gift-data').textContent=escapeJSON(content);
-  for(const id of ['editor','custom'])find(id).remove();
+  for(const id of ['editor','custom','skip'])find(id).remove();
   for(const id of ['title','wish','album','palettes'])find(id).replaceChildren();
   page.querySelector('title').textContent='给你的圣诞礼物';
   find('sky').removeAttribute('width');find('sky').removeAttribute('height');find('sky').removeAttribute('data-renderer');
