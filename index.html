@@ -47,7 +47,7 @@ html[data-locked] .letter,html[data-locked] .controls,html[data-locked] .album{v
 <body>
 <main class="scene">
 <canvas id="sky" aria-label="可以拖动旋转的粒子圣诞树"></canvas>
-<header><span class="mark">✧ Noël pour toi</span><button class="pill" id="custom" hidden>定制礼物</button></header>
+<header><span class="mark">✧ Noël pour toi</span><button class="pill" id="openGift" hidden>打开礼物</button><button class="pill" id="resume" hidden>继续编辑</button><button class="pill" id="custom" hidden>定制礼物</button></header>
 <section class="letter"><p class="script">Merry Christmas, my love</p><h1 id="title"></h1><div class="divider"></div><p class="wish" id="wish"></p></section>
 <div class="album" id="album"></div>
 <nav class="controls" aria-label="场景操作">
@@ -71,9 +71,16 @@ html[data-locked] .letter,html[data-locked] .controls,html[data-locked] .album{v
 <label class="field">添加相册照片<input id="upload" type="file" accept="image/*" multiple><small>最多 24 张，超出部分将跳过。照片会在设备上压缩，导出时一起打包。</small></label>
 <small role="status" id="progress"></small><progress hidden id="bar"></progress><div id="photoEdits"></div>
 <label class="field">专属暗号（可选）<input id="editCode" type="password" maxlength="100" autocomplete="new-password"><small>设置后，请把暗号单独告诉对方。暗号区分大小写。</small></label>
-<button class="pill primary" id="export">一键生成发给对象的专属文件</button>
+<button class="pill" id="preview" style="width:100%">先全屏预览效果</button><button class="pill primary" id="export">一键生成发给对象的专属文件</button>
+<section hidden id="stepsCard" style="margin-top:18px;line-height:1.7"><strong>两步发给对方</strong><br>① 分享刚生成的文件，或从下载记录发送。<button class="pill primary" id="sendFile" hidden>一键分享文件</button><br>② 复制引导语发给对方。暗号请单独发。<button class="pill primary" id="copyGuide">一键复制拆礼网址和引导语</button><textarea hidden readonly id="manual" aria-label="拆礼引导语"></textarea></section>
 <p class="status" id="editStatus" role="status"></p>
 </dialog>
+<dialog id="receive" style="max-width:410px;text-align:center" aria-labelledby="receiveTitle">
+<div class="dialog-head"><h2 id="receiveTitle">打开收到的圣诞树礼物</h2><button class="pill" data-close="receive" aria-label="关闭">✕</button></div>
+<p>先把收到的文件保存到手机，再从这里选取。<br><small>照片和暗号只在本机读取。</small></p>
+<input hidden type="file" id="giftFile" accept=".html,text/html,*/*"><button class="pill primary" id="pick">选择礼物文件（给你的圣诞树.html）</button>
+<p id="receiveStatus" role="status" class="status"></p></dialog>
+<style>#openGift{margin-left:auto;margin-right:6px}@media(max-width:420px){header button.pill{padding:8px}.mark{font-size:16px}}</style>
 <dialog id="memory">
 <div class="dialog-head"><h2 id="memoryHeading">冬日拍立得</h2><button class="pill" data-close="memory" aria-label="关闭照片">✕</button></div>
 <img id="memoryImage" alt=""><p id="memoryCaption"></p>
@@ -95,7 +102,7 @@ const themes=[
  {name:'极光翡翠',bg:'#071617',halo:'#143d38',ink:'#eafff6',muted:'#b4e2cf',a:'#7fe5be',p:['#227465','#54d7a7','#a4ffdc','#c3bbff']}
 ];
 const defaults={title:'把星光送给你',wish:'愿今夜每一颗亮起的星，都替我说一声想你。\n圣诞快乐，我最喜欢的人。',theme:0,photos:[]};
-const packageData=JSON.parse($('gift-data').textContent);
+let packageData=JSON.parse($('gift-data').textContent);
 const editable=packageData===null;
 let gift=defaults, theme=themes[0], draft=[], photoIndex=0;
 const exportName='给你的圣诞树.html';
@@ -430,6 +437,21 @@ async function compress(file){
  }finally{image?.close?.();if(url)URL.revokeObjectURL(url)}
 }
 if(editable){
+function readDraft(){return {title:$('editTitle').value.trim()||defaults.title,wish:$('editWish').value.trim()||defaults.wish,theme:Number($('editTheme').value),track,photos:draft.map(p=>({...p}))}}
+const guide='送你一棵圣诞树 🎄\n① 保存收到的 HTML 附件到「文件」。\n② 在浏览器打开 https://yushangsun3-cloud.github.io/christmas-tree-3d/?open=1 选择刚保存的文件。\n如有暗号，我会单独发给你。';
+$('copyGuide').onclick=async()=>{
+ try{await navigator.clipboard.writeText(guide);$('editStatus').textContent='已复制引导语，暗号请单独发。'}
+ catch{const a=$('manual');a.hidden=false;a.value=guide;a.select();$('editStatus').textContent='请长按复制上面的引导语。'}
+};
+$('editor').addEventListener('input',()=>{$('stepsCard').hidden=true});
+$('preview').onclick=()=>{
+ if($('export').disabled||$('songs').value!==track.mode){$('editStatus').textContent='请等待照片处理完成并检查音乐设置。';return}
+ applyGift({...readDraft(),photos:draft});$('editor').close();
+ $('custom').hidden=$('openGift').hidden=true;$('resume').hidden=false;
+};
+$('resume').onclick=()=>{
+ $('custom').hidden=$('openGift').hidden=false;$('resume').hidden=true;$('editor').showModal();
+};
 $('custom').onclick=()=>$('editor').showModal();
 $('editTitle').value=defaults.title;$('editWish').value=defaults.wish;
 $('upload').onchange=async e=>{
@@ -452,7 +474,7 @@ $('export').onclick=async()=>{
  const status=$('editStatus'),button=$('export');button.disabled=true;status.textContent='正在打包礼物…';
   if($('songs').value!==track.mode){status.textContent='请检查音乐设置';return}
  try{
-  const data={title:$('editTitle').value.trim()||defaults.title,wish:$('editWish').value.trim()||defaults.wish,theme:Number($('editTheme').value),track,photos:draft.map(p=>({...p}))};
+  const data=readDraft();
   const code=$('editCode').value.trim();
   if(code&&!window.crypto?.subtle){status.textContent='这个浏览器无法离线加密。请换用支持 Web Crypto 的浏览器，或清空暗号后导出。';return}
   const content=code?await encrypt(data,code):{gift:data};
@@ -461,21 +483,64 @@ $('export').onclick=async()=>{
   const find=id=>page.querySelector('#'+id);
   find('music').removeAttribute('title');find('music').textContent='♫ 播放';find('music').setAttribute('aria-pressed','false');find('soundError').textContent=''; find('deck').replaceChildren();find('deck').hidden=find('music').hidden=true;
   find('gift-data').textContent=escapeJSON(content);
-  for(const id of ['editor','custom'])find(id).remove();
+  for(const id of ['editor','custom','openGift','receive','resume'])find(id).remove();
   for(const id of ['title','wish','album','palettes'])find(id).replaceChildren();
   page.querySelector('title').textContent='给你的圣诞礼物';
   find('sky').removeAttribute('width');find('sky').removeAttribute('height');find('sky').removeAttribute('data-renderer');
   find('memoryImage').removeAttribute('src');find('memoryCaption').textContent='';
   for(const dialog of page.querySelectorAll('dialog'))dialog.removeAttribute('open');
-  const url=URL.createObjectURL(new Blob(['<!doctype html>\n'+page.outerHTML],{type:'text/html;charset=utf-8'}));
+  const file=new File(['<!doctype html>\n'+page.outerHTML],exportName,{type:'text/html'});
+  const url=URL.createObjectURL(file);
+  $('stepsCard').hidden=false;$('manual').hidden=true;
+  const share=$('sendFile');share.hidden=true;
+  try{share.hidden=!(navigator.share&&navigator.canShare?.({files:[file]}))}catch{}
+  share.onclick=async()=>{try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError')status.textContent='请从下载记录分享文件。'}};
+  requestAnimationFrame(()=>$('stepsCard').scrollIntoView({block:'nearest'}));
   const link=document.createElement('a');link.href=url;link.download=exportName;document.body.append(link);link.click();link.remove();
   setTimeout(()=>URL.revokeObjectURL(url),30000);status.textContent='专属文件已生成，可从下载记录找到。';
  }catch{status.textContent='生成失败，请重试。照片较多时可以先移除几张。'}finally{button.disabled=false}
 };
 }
-if(editable){$('custom').hidden=false;applyGift(defaults)}
-else if(packageData.gift){applyGift(packageData.gift)}
-else{
+function checked(g){
+ const str=x=>typeof x==='string',t=g.track;
+ if(!str(g.title)||!str(g.wish)||!Number.isInteger(g.theme)||!themes[g.theme]||
+ !Array.isArray(g.photos)||g.photos.length>24||!g.photos.every(p=>str(p.src)&&/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(p.src)&&str(p.caption??'')))throw Error();
+ if(t&&(!str(t.name??'')||!str(t.platform??'')||!(t.mode==='none'||str(t.src)&&(
+ t.mode==='share'&&parseShare(t.src)||t.mode==='url'&&/^https:\/\/[^\s?#]+\.(mp3|wav|ogg|m4a)([?#].*)?$/i.test(t.src)&&parseShare(t.src)||
+ t.mode==='local'&&/^data:audio\/[\w.+-]+;base64,[A-Za-z0-9+/]+=*$/.test(t.src)))))throw Error();
+ return g;
+}
+if(editable){
+ $('custom').hidden=$('openGift').hidden=false;applyGift(defaults);
+ const dialog=$('receive'),input=$('giftFile'),status=$('receiveStatus');
+ $('openGift').onclick=()=>dialog.showModal();
+ $('pick').onclick=()=>input.click();
+ input.onchange=async()=>{
+  const file=input.files[0];input.value='';if(!file)return;
+  $('pick').disabled=true;status.textContent='正在打开…';
+  try{
+   const raw=await file.text();
+   const match=/<script\s+id=["']gift-data["']\s+type=["']application\/json["']\s*>([^<]*)<\/script\s*>/i.exec(raw);
+   const payload=JSON.parse(match[1]);
+   if(payload.gift)checked(payload.gift);
+   else{
+    payload.encrypted??=payload.cipher;
+    if(![payload.salt,payload.iv,payload.encrypted].every(x=>typeof x==='string')||
+       atob(payload.salt).length!==16||atob(payload.iv).length!==12||atob(payload.encrypted).length<17)throw Error();
+   }
+   if(!dialog.open)return;
+   packageData=payload;dialog.close();$('custom').hidden=$('openGift').hidden=true;
+   $('resume').textContent='返回制作';$('resume').onclick=()=>location.assign(location.pathname);
+   $('resume').hidden=false;
+   if(payload.gift)applyGift(payload.gift);else unlockGift();
+  }catch{status.textContent='这份文件不是圣诞树礼物或已损坏，请重新选择收到的 HTML 文件。'}
+  finally{$('pick').disabled=false}
+ };
+ if(location.hash==='#open'||new URLSearchParams(location.search).get('open')==='1')dialog.showModal();
+}else if(packageData.gift)applyGift(packageData.gift);
+else unlockGift();
+function unlockGift(){
+ if(editable){const back=document.createElement('button');back.className='pill';back.textContent='返回制作';back.onclick=$('resume').onclick;$('lock').append(back)}
  root.dataset.locked='';$('lock').addEventListener('cancel',e=>e.preventDefault());$('lock').showModal();
  $('unlock').onsubmit=async e=>{
   e.preventDefault();const status=$('lockStatus'),button=e.currentTarget.querySelector('button');button.disabled=true;
@@ -483,10 +548,11 @@ else{
    if(!window.crypto?.subtle){status.textContent='请用支持离线加密的浏览器打开这份礼物。';return}
    const key=await keyFor($('code').value.trim(),decode64(packageData.salt));
    const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:decode64(packageData.iv)},key,decode64(packageData.encrypted));
-   applyGift(JSON.parse(new TextDecoder().decode(plain)));$('code').value='';delete root.dataset.locked;$('lock').close();
+   try{applyGift(checked(JSON.parse(new TextDecoder().decode(plain))))}catch{status.textContent='礼物数据损坏，请重新获取文件。';return};$('code').value='';delete root.dataset.locked;$('lock').close();
   }catch{status.textContent='暗号不对，再想一想。'}finally{button.disabled=false}
  };
 }
 </script>
 </body>
 </html>
+
