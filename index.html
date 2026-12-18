@@ -112,7 +112,7 @@ html[data-locked] .letter,html[data-locked] .controls,html[data-locked] .album{v
 @media(prefers-reduced-motion:reduce){.scene:before,#memory[open],#memory[open]::backdrop{animation:none}}
 </style>
 <style>
-#strip{display:flex;gap:6px;overflow-x:auto;padding:6px 2px;scrollbar-width:thin;overscroll-behavior-x:contain}
+#strip{position:relative;display:flex;gap:6px;overflow-x:auto;padding:6px 2px;scrollbar-width:thin;overscroll-behavior-x:contain}
 #strip:empty{display:none}#strip button{flex:0 0 42px;height:42px;border:2px solid transparent;border-radius:8px;padding:0;overflow:hidden;background:#ffffff12}
 #strip img{width:100%;height:100%;object-fit:cover}#strip [aria-current=true]{border-color:#ffe09d}
 .album .polaroid{width:var(--desk);will-change:transform,opacity}
@@ -198,7 +198,7 @@ function showPhoto(i){
   });
   strip.querySelector('[aria-current]')?.removeAttribute('aria-current');
   const current=strip.children[photoIndex];current.setAttribute('aria-current','true');
-  requestAnimationFrame(()=>strip.scrollLeft+=current.getBoundingClientRect().left-strip.getBoundingClientRect().left+(current.offsetWidth-strip.clientWidth)/2);
+  requestAnimationFrame(()=>strip.scrollLeft=current.offsetLeft+(current.offsetWidth-strip.clientWidth)/2);
  }
  $('memoryImage').src=item.src;$('memoryImage').alt=item.caption||'礼物照片';
  $('memoryCaption').textContent=item.caption;$('memoryHeading').textContent=gift.photos.length?'当前第 '+(photoIndex+1)+' / '+list.length+' 张':'一张冬日祝福卡';
