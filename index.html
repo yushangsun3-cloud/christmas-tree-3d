@@ -318,7 +318,7 @@ try{renderer=webgl()}catch{}
 if(renderer){canvas.dataset.renderer='webgl';bindGestures();resize()}else switchToCanvas();
 addEventListener('resize',resize);requestAnimationFrame(frame);
 let track={mode:'none'},player,generation=0;
-const platforms={'网易云音乐':'music.163.com','汽水音乐':'qishui.com|douyin.com|qishui.douyin.com','QQ 音乐':'qq.com','酷狗音乐':'kugou.com','酷我音乐':'kuwo.cn','其他音乐':''};
+const platforms={'网易云音乐':'music.163.com|163cn.tv','汽水音乐':'luna.qishui.com|qishui.com|douyin.com|qishui.douyin.com','QQ 音乐':'qq.com','酷狗音乐':'kugou.com','酷我音乐':'kuwo.cn','其他音乐':''};
 function parseShare(value){
  const input=value.trim(),raw=/^\d+$/.test(input)?'https://music.163.com/song?id='+input:input.match(/https?:\/\/[^\s<>"'，。！？、【】（）《》“”]+/i)?.[0];
  if(!raw||/^javascript:/i.test(input))return;
@@ -354,7 +354,12 @@ $('music').onclick=async()=>{
  b.textContent=(player.paused?'♫ 播放':'Ⅱ 暂停')+' · '+track.name;b.setAttribute('aria-pressed',!player.paused)}
  catch{$('soundError').textContent='无法播放，请检查链接或音频格式'}
 };
+function revealFeedback(el){
+ requestAnimationFrame(()=>el.scrollIntoView({behavior:'smooth',block:'nearest'}));
+}
+let prepareMusic;
 if(editable){
+ let lastLink='',reading=false;
  for(const k in platforms)$('platform').add(new Option(k,k));
  function choose(next){track=next;syncSong();$('songNotice').textContent=next.size>8388608?'超过 8 MB，导出体积较大':'';$('songInfo').textContent=next.name||''}
  function configure(e){
@@ -362,12 +367,29 @@ if(editable){
   const mode=$('songs').value;
   for(const m of ['share','url','local'])$(m).hidden=m!==mode;
   const item=parseShare($('link').value),src=$('direct').value.trim();
-  if(item&&e.target===$('link'))$('platform').value=item.platform;
+  if(item&&lastLink!==$('link').value)$('platform').value=item.platform;
+  lastLink=$('link').value;
+  if(mode==='local'&&track.mode==='local')return;
   if(mode==='share'&&item)choose({...item,platform:$('platform').value,name:$('songName').value.trim()});
   else if(mode==='url'&&/^https:\/\/[^\s?#]+\.(mp3|wav|ogg|m4a)([?#].*)?$/i.test(src)&&parseShare(src))choose({mode,src,name:'背景音乐'});
-  else{choose({mode:'none'});if(mode!=='none')$('songNotice').textContent=mode==='local'?'请选择音频文件':'请填写有效的音乐链接'}
+  else{
+   choose({mode:'none'});
+   if(mode==='share'&&lastLink.trim())$('songNotice').textContent='音乐链接格式无效，请粘贴完整的 https 分享链接，或清空该栏按无音乐生成。';
+   if(mode==='url'&&src)$('songNotice').textContent='音乐链接格式无效，请填写以 https:// 开头的 MP3、WAV、OGG 或 M4A 直链，或清空该栏按无音乐生成。';
+  }
  }
- for(const id of ['songs','platform','songName','link','direct'])$(id).oninput=configure;
+ for(const id of ['songs','platform','songName','link','direct'])$(id).oninput=$(id).onchange=configure;
+ prepareMusic=()=>{
+  const status=$('editStatus');
+  if($('export').disabled){revealFeedback(status);return false}
+  if($('songs').value==='local'&&reading)status.textContent='请等待音乐读取完成。';
+  else{
+   configure();
+   if(track.mode!=='none'||!$('songNotice').textContent){status.textContent='';return true}
+   status.textContent=$('songNotice').textContent;
+  }
+  $('stepsCard').hidden=true;revealFeedback(status);return false;
+ };
 
  $('pickSong').onclick=()=>$('soundFile').click();
  let selection=0;
@@ -375,7 +397,7 @@ if(editable){
   const file=e.target.files[0];e.target.value='';if(!file)return;
   if(!/\.(mp3|m4a|wav|ogg|aac)$/i.test(file.name)){$('songNotice').textContent='不支持的格式';return}
   if(file.size>15*1048576){$('songNotice').textContent='音乐超过 15 MB，请选择更小的文件。';return}
-  const token=generation, request=++selection;
+  const token=generation, request=++selection;reading=true;
   try{
    const bytes=new Uint8Array(await file.arrayBuffer());
    if(token!==generation)return;
@@ -385,7 +407,7 @@ if(editable){
     const probe=new Audio();probe.oncanplay=resolve;probe.onerror=reject;probe.src=src;probe.load();
    });
    if(token===generation && request===selection)choose({mode:'local',name:file.name,size:file.size,src});
-  }catch{if(request===selection)$('songNotice').textContent='无法播放该音频，请选择有效的 MP3 / M4A 文件。'}
+  }catch{if(request===selection)$('songNotice').textContent='无法播放该音频，请选择有效的 MP3 / M4A 文件。'}finally{if(request===selection)reading=false}
  };
 }
 function encode64(bytes){
@@ -445,7 +467,7 @@ $('copyGuide').onclick=async()=>{
 };
 $('editor').addEventListener('input',()=>{$('stepsCard').hidden=true});
 $('preview').onclick=()=>{
- if($('export').disabled||$('songs').value!==track.mode){$('editStatus').textContent='请等待照片处理完成并检查音乐设置。';return}
+ if(!prepareMusic())return;
  applyGift({...readDraft(),photos:draft});$('editor').close();
  $('custom').hidden=$('openGift').hidden=true;$('resume').hidden=false;
 };
@@ -471,9 +493,10 @@ $('upload').onchange=async e=>{
 };
 function escapeJSON(data){return JSON.stringify(data).replace(/</g,'\\u003c')}
 $('export').onclick=async()=>{
- const status=$('editStatus'),button=$('export');button.disabled=true;status.textContent='正在打包礼物…';
-  if($('songs').value!==track.mode){status.textContent='请检查音乐设置';return}
+ const status=$('editStatus'),button=$('export');
+ if(!prepareMusic())return;
  try{
+  button.disabled=true;status.textContent='正在打包礼物…';$('stepsCard').hidden=true;
   const data=readDraft();
   const code=$('editCode').value.trim();
   if(code&&!window.crypto?.subtle){status.textContent='这个浏览器无法离线加密。请换用支持 Web Crypto 的浏览器，或清空暗号后导出。';return}
@@ -495,10 +518,10 @@ $('export').onclick=async()=>{
   const share=$('sendFile');share.hidden=true;
   try{share.hidden=!(navigator.share&&navigator.canShare?.({files:[file]}))}catch{}
   share.onclick=async()=>{try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError')status.textContent='请从下载记录分享文件。'}};
-  requestAnimationFrame(()=>$('stepsCard').scrollIntoView({block:'nearest'}));
+
   const link=document.createElement('a');link.href=url;link.download=exportName;document.body.append(link);link.click();link.remove();
   setTimeout(()=>URL.revokeObjectURL(url),30000);status.textContent='专属文件已生成，可从下载记录找到。';
- }catch{status.textContent='生成失败，请重试。照片较多时可以先移除几张。'}finally{button.disabled=false}
+ }catch{status.textContent='生成失败，请重试。照片较多时可以先移除几张。'}finally{button.disabled=false;revealFeedback($('stepsCard').hidden?status:$('stepsCard'))}
 };
 }
 function checked(g){
