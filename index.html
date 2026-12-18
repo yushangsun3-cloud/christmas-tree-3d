@@ -51,7 +51,7 @@ html[data-locked] .letter,html[data-locked] .controls,html[data-locked] .album{v
 @keyframes veil{to{transform:rotate(-14deg) translateY(7%)}}
 .polaroid{background:#fff9eb;border-radius:2px;box-shadow:0 5px 14px #0007,0 0 9px #ffd48032}
 .polaroid:after{content:"";position:absolute;left:calc(50% - 3px);top:-11px;width:5px;height:8px;border:1px solid #ffd483;border-radius:60%}
-#memory{touch-action:pan-y}
+#memoryImage,#memoryCaption,.memory-nav{touch-action:pan-y}
 #memory[open],#memory[open]::backdrop{animation:reveal .32s ease-out}
 #memory::backdrop{backdrop-filter:blur(12px);background:#050821ac}
 @keyframes reveal{from{opacity:0;transform:scale(.91)}}
@@ -83,8 +83,8 @@ html[data-locked] .letter,html[data-locked] .controls,html[data-locked] .album{v
 
 <small id="songNotice" role="status"></small>
 <label class="field">默认配色<select id="editTheme"></select></label>
-<label class="field">添加相册照片<input id="upload" type="file" accept="image/*" multiple><small>最多 24 张，超出部分将跳过。照片会在设备上压缩，导出时一起打包。</small></label>
-<small role="status" id="progress"></small><progress hidden id="bar"></progress><div id="photoEdits"></div>
+<label class="field">添加相册照片<input id="upload" type="file" accept="image/*" multiple><small>最多 99 张，超出部分将跳过。照片会在设备上压缩，导出时一起打包。</small></label>
+<small role="status" id="progress"></small><small id="sizeHint"></small><progress hidden id="bar"></progress><div id="photoEdits"></div>
 <label class="field">专属暗号（可选）<input id="editCode" type="password" maxlength="100" autocomplete="new-password"><small>设置后，请把暗号单独告诉对方。暗号区分大小写。</small></label>
 <button class="pill" id="preview" style="width:100%">先全屏预览效果</button><button class="pill primary" id="export">一键生成发给对象的专属文件</button>
 <section hidden id="stepsCard" style="margin-top:18px;line-height:1.7"><strong>两步发给对方</strong><br>① 分享刚生成的文件，或从下载记录发送。<button class="pill primary" id="sendFile" hidden>一键分享文件</button><br>② 复制引导语发给对方。暗号请单独发。<button class="pill primary" id="copyGuide">一键复制拆礼网址和引导语</button><textarea hidden readonly id="manual" aria-label="拆礼引导语"></textarea></section>
@@ -104,17 +104,25 @@ html[data-locked] .letter,html[data-locked] .controls,html[data-locked] .album{v
 @keyframes veil{to{transform:rotate(-14deg) translateY(7%)}}
 .polaroid{background:#fff9eb;border-radius:2px;box-shadow:0 5px 14px #0007,0 0 9px #ffd48032}
 .polaroid:after{content:"";position:absolute;left:calc(50% - 3px);top:-11px;width:5px;height:8px;border:1px solid #ffd483;border-radius:60%}
-#memory{touch-action:pan-y}
+#memoryImage,#memoryCaption,.memory-nav{touch-action:pan-y}
 #memory[open],#memory[open]::backdrop{animation:reveal .32s ease-out}
 #memory::backdrop{backdrop-filter:blur(12px);background:#050821ac}
 @keyframes reveal{from{opacity:0;transform:scale(.91)}}
 @media(max-width:690px){.controls .pill{padding:7px 9px;font-size:12px}.controls .buttons{gap:5px}#music{max-width:32vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}
 @media(prefers-reduced-motion:reduce){.scene:before,#memory[open],#memory[open]::backdrop{animation:none}}
 </style>
+<style>
+#strip{display:flex;gap:6px;overflow-x:auto;padding:6px 2px;scrollbar-width:thin;overscroll-behavior-x:contain}
+#strip:empty{display:none}#strip button{flex:0 0 42px;height:42px;border:2px solid transparent;border-radius:8px;padding:0;overflow:hidden;background:#ffffff12}
+#strip img{width:100%;height:100%;object-fit:cover}#strip [aria-current=true]{border-color:#ffe09d}
+.album .polaroid{width:var(--desk);will-change:transform,opacity}
+.album.dense .polaroid{padding:2px 2px 5px}
+@media(max-width:690px){.album .polaroid{width:var(--mobile)}}
+</style>
 <dialog id="memory">
 <div class="dialog-head"><h2 id="memoryHeading">冬日拍立得</h2><button class="pill" data-close="memory" aria-label="关闭照片">✕</button></div>
 <img id="memoryImage" alt=""><p id="memoryCaption"></p>
-<div class="buttons memory-nav"><button class="pill" id="prev">上一张</button><button class="pill" id="next">下一张</button></div>
+<div id="strip"></div><div class="buttons memory-nav"><button class="pill" id="prev">上一张</button><button class="pill" id="next">下一张</button></div>
 </dialog>
 <dialog id="lock">
 <h2>给你的圣诞礼物</h2><p>用我们约定的暗号拆开这份礼物。</p>
@@ -165,20 +173,35 @@ function applyGift(data){
 function renderAlbum(){
  const list=photos();
 
- $('album').replaceChildren();
+ $('album').replaceChildren();$('strip').replaceChildren();
+ const n=list.length,size=n<=12?44:n<=24?38:n<=48?31:25;
+ $('album').style.setProperty('--mobile',size+'px');
+ $('album').style.setProperty('--desk',Math.round(size*1.25)+'px');
+ $('album').classList.toggle('dense',n>24);
  list.forEach((photo,i)=>{
   const button=document.createElement('button');button.className='polaroid';button.setAttribute('aria-label',gift.photos.length?'查看照片 '+(i+1):'打开冬日祝福卡');
-  const t=list.length===1?.68:.24+.72*(i+.5)/list.length, phi=1.57+i*2.39996323,r=.08+.85*t;
-  const orbit=tau*i/list.length+.24;button.point={index:i,hx:1.13*Math.cos(orbit),hy:1.16*Math.sin(orbit),hz:.25*Math.sin(2*orbit),x:r*Math.cos(phi),y:1.06-1.94*t,z:r*Math.sin(phi),nx:1.34*Math.cos(phi),ny:1.42-2.84*t,nz:1.34*Math.sin(phi)};
+  const t=list.length===1?.68:.24+.72*(i+.5)/list.length, phi=1.57+i*2.39996323,band=6*Math.sqrt((i+.5)/n),level=Math.floor(band),r=n<=24?.08+.85*t:(.25+level*.139)*(.88+.17*(band-level));
+  const orbit=n<=24?tau*i/n+.24:phi;button.point={index:i,hx:n<=24?1.13*Math.cos(orbit):1.14*Math.sin(phi)**3,hy:n<=24?1.16*Math.sin(orbit):.08+.073*(13*Math.cos(phi)-5*Math.cos(2*phi)-2*Math.cos(3*phi)-Math.cos(4*phi)),hz:n<=24?.25*Math.sin(2*orbit):.65*Math.sin(i*1.36),x:r*Math.cos(phi),y:n<=24?1.06-1.94*t:.98-level*.34-.27*(band-level),z:r*Math.sin(phi),nx:1.34*Math.cos(phi),ny:1.42-2.84*t,nz:1.34*Math.sin(phi)};
   button.style.visibility='hidden';
   bindGestures(button);
-  const image=new Image();image.alt='';image.src=photo.src;button.append(image);button.onclick=event=>{if(button.dragged&&event.detail)return;showPhoto(i);$('memory').showModal()};$('album').append(button);
+  const image=new Image();image.decoding='async';image.alt='';image.src=photo.src;button.append(image);button.onclick=event=>{if(button.dragged&&event.detail)return;showPhoto(i);$('memory').showModal()};$('album').append(button);
  });
 }
 function showPhoto(i){
  const list=photos();photoIndex=(i+list.length)%list.length;const item=list[photoIndex];
+ const strip=$('strip');
+ if(list.length>=6){
+  if(!strip.children.length)list.forEach((p,j)=>{
+   const b=document.createElement('button'),img=new Image();
+   img.alt='第 '+(j+1)+' 张';img.loading='lazy';img.decoding='async';img.src=p.src;
+   b.append(img);b.onclick=()=>showPhoto(j);strip.append(b);
+  });
+  strip.querySelector('[aria-current]')?.removeAttribute('aria-current');
+  const current=strip.children[photoIndex];current.setAttribute('aria-current','true');
+  requestAnimationFrame(()=>strip.scrollLeft+=current.getBoundingClientRect().left-strip.getBoundingClientRect().left+(current.offsetWidth-strip.clientWidth)/2);
+ }
  $('memoryImage').src=item.src;$('memoryImage').alt=item.caption||'礼物照片';
- $('memoryCaption').textContent=item.caption;$('memoryHeading').textContent=gift.photos.length?'冬日拍立得 '+(photoIndex+1)+' / '+list.length:'一张冬日祝福卡';
+ $('memoryCaption').textContent=item.caption;$('memoryHeading').textContent=gift.photos.length?'当前第 '+(photoIndex+1)+' / '+list.length+' 张':'一张冬日祝福卡';
  $('prev').hidden=$('next').hidden=list.length<2;
 }
 $('prev').onclick=()=>showPhoto(photoIndex-1);$('next').onclick=()=>showPhoto(photoIndex+1);
@@ -301,10 +324,10 @@ function frame(ms){
   const d=z*cos-x*sin,depth=d*cp-y*sp,perspective=4.6/(4.6-depth);
   const sx=cx+(x*cos+z*sin)*scale*perspective,sy=cy-(y*cp+d*sp)*scale*perspective;
   const s=perspective*zoom*(.83+.17*arrival);
-  b.style.width=(phone?39:49)+'px';
-  b.style.transform='translate('+sx+'px,'+sy+'px) translate(-50%,-50%) scale('+s+') rotate('+(p.x*8+Math.sin(time*1.4+p.index)*2)+'deg)';
+
+  b.style.transform='translate3d('+sx.toFixed(2)+'px,'+sy.toFixed(2)+'px,0) translate(-50%,-50%) scale('+s+') rotate('+(p.x*8+Math.sin(time*1.4+p.index)*2)+'deg)';
   b.style.opacity=clamp((t-.4-.21*p.index/photos().length)*3)*Math.min(1,Math.max(.27,.8+depth*.85));
-  b.style.zIndex=Math.round(200+100*depth);b.style.visibility='visible';
+  const layer=Math.round(depth*12);if(p.layer!==layer){p.layer=layer;b.style.zIndex=30+layer}if(b.style.visibility==='hidden')b.style.visibility='visible';
  }
  const meteor=time%9;
  if(automatic&&meteor<1.3)for(let i=0;i<36;i++)put(width*.85-220*meteor+i*2,height*.1+108*meteor-i,2,colors[3],(1-i/36)*Math.sin(meteor*Math.PI/1.3));
@@ -339,7 +362,7 @@ function modeLabel(){
 }
 function toggleMode(){mode=(mode+1)%3;modeLabel()}
 let touch;
-$('memory').addEventListener('touchstart',e=>touch=e.touches[0],{passive:true});
+$('memory').addEventListener('touchstart',e=>touch=e.target.closest('#strip')?null:e.touches[0],{passive:true});
 $('memory').addEventListener('touchend',e=>{
  if(!touch)return;
  const end=e.changedTouches[0],dx=end.clientX-touch.clientX;
@@ -514,16 +537,23 @@ async function encrypt(data,code){
  const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,utf8.encode(JSON.stringify(data)));
  return {salt:encode64(salt),iv:encode64(iv),encrypted:encode64(new Uint8Array(encrypted))};
 }
+function photoStats(){
+ const mb=draft.reduce((sum,p)=>sum+p.src.length,0)/1048576;
+ $('progress').textContent='已挂上 '+draft.length+' / 99 张 · 约 '+mb.toFixed(1)+' MB';
+ $('sizeHint').textContent=mb>15?'当前照片总体积较大，手机导出或微信传输可能稍慢':'';
+}
 function updateDraft(start=0){
+ if(!start)photoStats();
  if(!start) $('photoEdits').replaceChildren();
  draft.slice(start).forEach((photo,j)=>{const i=j+start;
-  const row=document.createElement('div');row.className='photo-edit';const thumb=new Image();thumb.alt='';thumb.src=photo.src;
+  const row=document.createElement('div');row.className='photo-edit';const thumb=new Image();thumb.loading='lazy';thumb.decoding='async';thumb.alt='';thumb.src=photo.src;
   const caption=document.createElement('input');caption.value=photo.caption;caption.maxLength=100;caption.placeholder='给这张照片写一句话';caption.setAttribute('aria-label','照片 '+(i+1)+' 的配文');caption.oninput=()=>photo.caption=caption.value;
   const remove=document.createElement('button');remove.className='pill';remove.textContent='移除';remove.setAttribute('aria-label','移除照片 '+(i+1));remove.onclick=()=>{draft.splice(i,1);updateDraft();renderAlbum()};
   row.append(thumb,caption,remove);$('photoEdits').append(row);
  });
 }
 async function compress(file){
+ const [edge,kb]=draft.length<24?[1024,210]:draft.length<50?[860,135]:[720,95];
  let image,url;
  try{
   url=URL.createObjectURL(file);
@@ -531,20 +561,26 @@ async function compress(file){
   if(window.createImageBitmap){
    // Read intrinsic dimensions before requesting a resized bitmap from the file.
    while(!probe.naturalWidth&&!probe.complete)await new Promise(r=>setTimeout(r,8));
-   const w=probe.naturalWidth,h=probe.naturalHeight,ratio=1024/Math.max(w,h);
+   const w=probe.naturalWidth,h=probe.naturalHeight,ratio=edge/Math.max(w,h);
    const options=ratio<1?{resizeWidth:Math.max(1,Math.round(w*ratio)),resizeHeight:Math.max(1,Math.round(h*ratio))}:{};
    image=await createImageBitmap(file,options).catch(()=>null);
   }
   if(!image){await probe.decode();image=probe}
   if(image!==probe)probe.removeAttribute('src');
-  const factor=Math.min(1,1024/Math.max(image.width,image.height));
+  const factor=Math.min(1,edge/Math.max(image.width,image.height));
 
   const surface=document.createElement('canvas');
   surface.width=Math.max(1,Math.round(image.width*factor));surface.height=Math.max(1,Math.round(image.height*factor));
   const ctx=surface.getContext('2d');ctx.fillStyle='#fff4e4';ctx.fillRect(0,0,surface.width,surface.height);ctx.drawImage(image,0,0,surface.width,surface.height);
-  for(const quality of [.83,.72,.60,.48]){
-   const jpeg=surface.toDataURL('image/jpeg',quality);if(jpeg.length<235000||quality===.48)return jpeg;
+  for(let pass=0;pass<5;pass++){
+   for(const quality of [.83,.69,.54,.39]){
+    const blob=await new Promise(resolve=>surface.toBlob(resolve,'image/jpeg',quality));
+    if(blob&&23+4*Math.ceil(blob.size/3)<kb*1024)return 'data:'+blob.type+';base64,'+encode64(new Uint8Array(await blob.arrayBuffer()));
+   }
+   surface.width=Math.max(1,Math.floor(surface.width*.8));surface.height=Math.max(1,Math.floor(surface.height*.8));
+   ctx.fillStyle='#fff4e4';ctx.fillRect(0,0,surface.width,surface.height);ctx.drawImage(image,0,0,surface.width,surface.height);
   }
+  throw Error();
  }finally{image?.close?.();if(url)URL.revokeObjectURL(url)}
 }
 if(editable){
@@ -565,8 +601,9 @@ $('resume').onclick=()=>{
 };
 $('custom').onclick=()=>$('editor').showModal();
 $('editTitle').value=defaults.title;$('editWish').value=defaults.wish;
+photoStats();
 $('upload').onchange=async e=>{
- const files=[...e.target.files].slice(0,24-draft.length);e.target.value='';e.target.disabled=true;$('export').disabled=true;
+ const over=e.target.files.length>99-draft.length,files=[...e.target.files].slice(0,99-draft.length);e.target.value='';e.target.disabled=true;$('export').disabled=true;
  const tick=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0))),bar=$('bar');
  bar.hidden=false;bar.max=files.length||1;bar.value=0;gift.photos=draft;
  let added=0,failed=0;
@@ -576,7 +613,7 @@ $('upload').onchange=async e=>{
    try{draft.push({src:await compress(file),caption:''});updateDraft(draft.length-1);added++}catch{failed++}
    bar.value=added+failed;await tick();
   }
-  renderAlbum();bar.hidden=true;$('progress').textContent='已挂上 '+draft.length+' / 24 张';
+  renderAlbum();bar.hidden=true;photoStats();if(over)$('progress').textContent+=' · 最多支持 99 张，本次已添加前 '+added+' 张';
   $('editStatus').textContent='已添加 '+added+' 张。'+(failed?' 有 '+failed+' 张无法读取，可转为 JPEG 后重选。':'');
  }finally{e.target.disabled=false;$('export').disabled=false}
 };
@@ -600,7 +637,7 @@ $('export').onclick=async()=>{
   for(const id of ['title','wish','album','palettes'])find(id).replaceChildren();
   page.querySelector('title').textContent='给你的圣诞礼物';
   find('sky').removeAttribute('width');find('sky').removeAttribute('height');find('sky').removeAttribute('data-renderer');
-  find('memoryImage').removeAttribute('src');find('memoryCaption').textContent='';
+  find('strip').replaceChildren();find('memoryHeading').textContent='冬日拍立得';find('memoryImage').removeAttribute('src');find('memoryCaption').textContent='';
   for(const dialog of page.querySelectorAll('dialog'))dialog.removeAttribute('open');
   const file=new File(['<!doctype html>\n'+page.outerHTML],exportName,{type:'text/html'});
   const url=URL.createObjectURL(file);
@@ -617,7 +654,7 @@ $('export').onclick=async()=>{
 function checked(g){
  const str=x=>typeof x==='string',t=g.track;
  if(!str(g.title)||!str(g.wish)||!Number.isInteger(g.theme)||!themes[g.theme]||
- !Array.isArray(g.photos)||g.photos.length>24||!g.photos.every(p=>str(p.src)&&/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(p.src)&&str(p.caption??'')))throw Error();
+ !Array.isArray(g.photos)||g.photos.length>99||!g.photos.every(p=>str(p.src)&&/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(p.src)&&str(p.caption??'')))throw Error();
  if(t&&(!str(t.name??'')||!str(t.platform??'')||!(t.mode==='none'||str(t.src)&&(
  t.mode==='share'&&parseShare(t.src)||t.mode==='url'&&/^https:\/\/[^\s?#]+\.(mp3|wav|ogg|m4a)([?#].*)?$/i.test(t.src)&&parseShare(t.src)||
  t.mode==='local'&&/^data:audio\/[\w.+-]+;base64,[A-Za-z0-9+/]+=*$/.test(t.src)))))throw Error();
